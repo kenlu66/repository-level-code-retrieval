@@ -31,3 +31,6 @@ build-backend = "uv_build"
 
 [uv.tool]
 package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
