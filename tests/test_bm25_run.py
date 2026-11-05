@@ -66,6 +66,9 @@ def test_run_instance_filters_candidates_and_ranks_files(
     assert len(result.ranking) == 1
     assert result.ranking[0].path == "src/parser.py"
     assert result.ranking[0].rank == 1
+    assert result.modified_files == ()
+    assert result.gold_files == ()
+    assert result.metrics is None
 
 
 def test_run_instance_rejects_snapshot_without_candidates(
@@ -105,6 +108,8 @@ def test_ranking_record_is_json_serializable(
 
     assert record["status"] == "ok"
     assert record["candidate_count"] == 1
+    assert record["evaluation_status"] == "excluded_no_eligible_gold"
+    assert record["metrics"] is None
     assert record["ranking"][0]["path"] == "src/parser.py"
     json.dumps(record)
 
@@ -125,5 +130,51 @@ def test_ranking_record_preserves_result_values() -> None:
         "base_commit": "a" * 40,
         "status": "ok",
         "candidate_count": 0,
+        "modified_files": [],
+        "gold_files": [],
+        "evaluation_status": "excluded_no_eligible_gold",
+        "metrics": None,
         "ranking": [],
     }
+
+
+def test_run_instance_evaluates_patch_files(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Eligible files named by the patch should become evaluation gold."""
+    instance = SweBenchInstance(
+        instance_id="owner__repo-2",
+        repo="owner/repo",
+        base_commit="b" * 40,
+        problem_statement="parser indentation error",
+        patch=(
+            "diff --git a/src/parser.py b/src/parser.py\n"
+            "--- a/src/parser.py\n"
+            "+++ b/src/parser.py\n"
+            "@@ -1 +1 @@\n"
+            "-old\n"
+            "+new\n"
+        ),
+    )
+    monkeypatch.setattr(
+        run,
+        "list_files",
+        lambda repo_path, commit: ["src/parser.py", "src/utils.py"],
+    )
+    monkeypatch.setattr(
+        run,
+        "read_file",
+        lambda repo_path, commit, path: {
+            "src/parser.py": "parser indentation error",
+            "src/utils.py": "format output",
+        }[path],
+    )
+
+    result = run_instance(instance, tmp_path, top_k=2)
+
+    assert result.modified_files == ("src/parser.py",)
+    assert result.gold_files == ("src/parser.py",)
+    assert result.metrics is not None
+    assert result.metrics.recall_at_1 == 1.0
+    assert ranking_record(result)["evaluation_status"] == "evaluated"

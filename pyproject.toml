@@ -21,6 +21,7 @@ dependencies = [
   "pytest>=8.4.2",
   "jaxtyping>=0.3.2",
   "rank-bm25>=0.2.2",
+  "unidiff>=1.0.1",
 ]
 
 [project.scripts]
