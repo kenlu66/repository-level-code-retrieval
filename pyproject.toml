@@ -20,6 +20,7 @@ dependencies = [
   "sacrebleu>=2.5.1",
   "pytest>=8.4.2",
   "jaxtyping>=0.3.2",
+  "rank-bm25>=0.2.2",
 ]
 
 [project.scripts]
@@ -29,7 +30,7 @@ cs7545-project = "cs7545_project:main"
 requires = ["uv_build>=0.12.15,<0.13.0"]
 build-backend = "uv_build"
 
-[uv.tool]
+[tool.uv]
 package = false
 
 [tool.pytest.ini_options]
