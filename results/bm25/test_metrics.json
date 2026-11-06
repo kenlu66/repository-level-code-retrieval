@@ -1,0 +1,16 @@
+{
+  "split": "test",
+  "total_instances": 2294,
+  "successful_instances": 2272,
+  "evaluated_instances": 2270,
+  "excluded_no_eligible_gold": 2,
+  "failed_instances": 22,
+  "metrics": {
+    "recall_at_1": 0.35474600753397073,
+    "recall_at_5": 0.6270358741373422,
+    "recall_at_10": 0.7262299627131698,
+    "recall_at_30": 0.843719795359314,
+    "reciprocal_rank": 0.5491997846856121,
+    "all_gold_at_5": 0.5643171806167401
+  }
+}
