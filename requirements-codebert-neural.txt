@@ -1,0 +1,7 @@
+# Install torch separately for the desired CPU/CUDA backend; see EXPERIMENT_2.md.
+-r requirements-codebert-smoke.txt
+torch==2.8.0
+transformers==4.57.1
+huggingface-hub==0.36.0
+tokenizers==0.22.1
+safetensors==0.6.2

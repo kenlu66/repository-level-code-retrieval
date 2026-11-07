@@ -1,0 +1,7 @@
+# Minimal CPU-only plumbing/test subset; primary packages match uv.lock.
+# This is NOT a full CodeBERT training environment.
+numpy==2.2.6
+pyarrow==26.0.1
+rank-bm25==0.2.2
+unidiff==1.0.1
+pytest==9.2.0

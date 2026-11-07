@@ -1,0 +1,32 @@
+{
+  "policy": {
+    "max_length": 512,
+    "query_cap": 192
+  },
+  "marker_counts_are_textual_heuristics": true,
+  "splits": {
+    "train": {
+      "issues": 10,
+      "files": 12591,
+      "gold_files": 14,
+      "gold_without_header_markers": 5,
+      "gold_with_omitted_header_markers": 6,
+      "gold_parse_fallbacks": 1
+    },
+    "dev": {
+      "issues": 5,
+      "files": 150,
+      "gold_files": 13,
+      "gold_without_header_markers": 0,
+      "gold_with_omitted_header_markers": 12,
+      "gold_parse_fallbacks": 0
+    }
+  },
+  "training_pair_integrity": {
+    "pairs": 56,
+    "unique_encoded_inputs": 56,
+    "conflicting_encoded_inputs": 0,
+    "query_summary_snapshot_label_alignment": "passed",
+    "train_pairs_sha256": "f682282d2607f3bcb92c1af7d61d983036e58527a04825f989db2ce5dc3191e8"
+  }
+}

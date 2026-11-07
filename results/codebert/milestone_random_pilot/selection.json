@@ -1,0 +1,68 @@
+{
+  "dataset": "princeton-nlp/SWE-bench",
+  "revision": "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6",
+  "selection": "first N rows in sorted original split shard order; no label filtering",
+  "representative_benchmark": false,
+  "splits": {
+    "train": {
+      "rows": 10,
+      "row_indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "source_shards": [
+        "data/train-00000-of-00001.parquet"
+      ],
+      "instance_ids": [
+        "DataDog__integrations-core-10093",
+        "DataDog__integrations-core-1013",
+        "DataDog__integrations-core-1019",
+        "DataDog__integrations-core-10414",
+        "DataDog__integrations-core-11210",
+        "DataDog__integrations-core-1145",
+        "DataDog__integrations-core-12675",
+        "DataDog__integrations-core-1369",
+        "DataDog__integrations-core-1403",
+        "DataDog__integrations-core-14459"
+      ],
+      "repositories": [
+        "DataDog/integrations-core"
+      ],
+      "parquet_sha256": "7f3a5d79cbb6ba65c2e59aef7931b436a4cf1662b3c8fdc54cbf7134a9498cef",
+      "selection_seconds": 3.4802162998821586
+    },
+    "dev": {
+      "rows": 5,
+      "row_indices": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "source_shards": [
+        "data/dev-00000-of-00001.parquet"
+      ],
+      "instance_ids": [
+        "sqlfluff__sqlfluff-4764",
+        "sqlfluff__sqlfluff-2862",
+        "sqlfluff__sqlfluff-2336",
+        "sqlfluff__sqlfluff-5074",
+        "sqlfluff__sqlfluff-3436"
+      ],
+      "repositories": [
+        "sqlfluff/sqlfluff"
+      ],
+      "parquet_sha256": "6033f599e8919e0cc3d95acb6c9646f1edb567332387dcdd1dab0ead655b405e",
+      "selection_seconds": 0.939154600026086
+    }
+  }
+}

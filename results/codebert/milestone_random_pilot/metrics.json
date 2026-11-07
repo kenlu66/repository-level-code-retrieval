@@ -1,0 +1,81 @@
+{
+  "purpose": "small_real_data_integration_pilot_not_full_benchmark",
+  "split": "dev",
+  "total_instances": 5,
+  "evaluated_instances": 5,
+  "excluded_no_eligible_gold": 0,
+  "baseline_metrics": {
+    "recall_at_1": 0.10666666666666666,
+    "recall_at_5": 0.5104761904761904,
+    "recall_at_10": 0.5104761904761904,
+    "recall_at_30": 0.7247619047619047,
+    "reciprocal_rank": 0.5450980392156863,
+    "all_gold_at_5": 0.2
+  },
+  "metrics": {
+    "recall_at_1": 0.0,
+    "recall_at_5": 0.04,
+    "recall_at_10": 0.13714285714285715,
+    "recall_at_30": 0.7247619047619047,
+    "reciprocal_rank": 0.1566137566137566,
+    "all_gold_at_5": 0.0
+  },
+  "model_id": "microsoft/codebert-base",
+  "model_revision": "3b0952feddeffad0063f274080e3c23d75e7eb39",
+  "dataset": "princeton-nlp/SWE-bench",
+  "dataset_revision": "e48e2bd1e9fecd5bbd641e9414ac59da9f2e69f6",
+  "train_config": {
+    "seed": 42,
+    "updates": 10,
+    "batch_size": 1,
+    "accumulation_steps": 4,
+    "learning_rate": 2e-05,
+    "weight_decay": 0.01,
+    "eval_every": 5,
+    "precision": "fp32"
+  },
+  "training_pairs": 56,
+  "positive_pairs": 14,
+  "negative_pairs": 42,
+  "pair_presentations": 40,
+  "best_update": 10,
+  "precision": "fp32",
+  "device": "cpu",
+  "effective_batch_size": 4,
+  "provenance": {
+    "strategy": "random",
+    "train_pairs_sha256": "f682282d2607f3bcb92c1af7d61d983036e58527a04825f989db2ce5dc3191e8",
+    "dev_instances_sha256": "59e0738ad3baf4acb58880cfee80d57a92cb4c0b21b14462d87ab16b013e04bd",
+    "device": "cpu",
+    "python": "3.12.10",
+    "torch": "2.8.0+cpu",
+    "transformers": "4.57.1",
+    "train_instance_ids": [
+      "DataDog__integrations-core-10093",
+      "DataDog__integrations-core-1013",
+      "DataDog__integrations-core-1019",
+      "DataDog__integrations-core-10414",
+      "DataDog__integrations-core-11210",
+      "DataDog__integrations-core-1145",
+      "DataDog__integrations-core-12675",
+      "DataDog__integrations-core-1369",
+      "DataDog__integrations-core-1403",
+      "DataDog__integrations-core-14459"
+    ],
+    "dev_instance_ids": [
+      "sqlfluff__sqlfluff-4764",
+      "sqlfluff__sqlfluff-2862",
+      "sqlfluff__sqlfluff-2336",
+      "sqlfluff__sqlfluff-5074",
+      "sqlfluff__sqlfluff-3436"
+    ]
+  },
+  "checkpoint_included": false,
+  "raw_data_included": false,
+  "input_policy": {
+    "max_length": 512,
+    "query_token_cap": 192,
+    "dropout": 0.1,
+    "summary_version": "ast-v1"
+  }
+}

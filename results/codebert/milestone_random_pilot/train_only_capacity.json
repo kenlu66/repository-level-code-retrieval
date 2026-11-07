@@ -1,0 +1,110 @@
+{
+  "purpose": "TRAIN_ONLY_CAPACITY_DIAGNOSTIC_NOT_GENERALIZATION",
+  "instance_id": "DataDog__integrations-core-10093",
+  "seed": 42,
+  "max_updates": 30,
+  "updates_run": 10,
+  "pairs": 4,
+  "paths_and_labels": [
+    {
+      "path": "elastic/datadog_checks/elastic/elastic.py",
+      "label": 1
+    },
+    {
+      "path": "directory/datadog_checks/directory/__about__.py",
+      "label": 0
+    },
+    {
+      "path": "nagios/datadog_checks/nagios/config_models/defaults.py",
+      "label": 0
+    },
+    {
+      "path": "windows_service/setup.py",
+      "label": 0
+    }
+  ],
+  "dropout_disabled": true,
+  "learning_rate": 2e-05,
+  "weight_decay": 0.01,
+  "effective_batch_size": 4,
+  "max_length": 512,
+  "query_cap": 192,
+  "device": "cpu",
+  "threads": 4,
+  "train_pairs_sha256": "f682282d2607f3bcb92c1af7d61d983036e58527a04825f989db2ce5dc3191e8",
+  "initial": {
+    "loss": 0.7141600847244263,
+    "accuracy": 0.25,
+    "margin": -0.01704522967338562,
+    "positive_mean_probability": 0.5171813368797302,
+    "negative_mean_probability": 0.5192556977272034,
+    "logits": [
+      0.06875241547822952,
+      0.07635392993688583,
+      0.06903444975614548,
+      0.08579764515161514
+    ]
+  },
+  "final": {
+    "update": 10,
+    "loss": 0.14533379673957825,
+    "accuracy": 1.0,
+    "margin": 3.5171475410461426,
+    "positive_mean_probability": 0.6544470191001892,
+    "negative_mean_probability": 0.05110287293791771,
+    "logits": [
+      0.6386447548866272,
+      -2.9146840572357178,
+      -2.87850284576416,
+      -2.9732377529144287
+    ]
+  },
+  "history": [
+    {
+      "update": 0,
+      "loss": 0.7141600847244263,
+      "accuracy": 0.25,
+      "margin": -0.01704522967338562,
+      "positive_mean_probability": 0.5171813368797302,
+      "negative_mean_probability": 0.5192556977272034,
+      "logits": [
+        0.06875241547822952,
+        0.07635392993688583,
+        0.06903444975614548,
+        0.08579764515161514
+      ]
+    },
+    {
+      "update": 5,
+      "loss": 0.4117211401462555,
+      "accuracy": 0.75,
+      "margin": 0.8711706399917603,
+      "positive_mean_probability": 0.29634544253349304,
+      "negative_mean_probability": 0.13364391028881073,
+      "logits": [
+        -0.8647618293762207,
+        -1.9707410335540771,
+        -1.735932469367981,
+        -1.9116812944412231
+      ]
+    },
+    {
+      "update": 10,
+      "loss": 0.14533379673957825,
+      "accuracy": 1.0,
+      "margin": 3.5171475410461426,
+      "positive_mean_probability": 0.6544470191001892,
+      "negative_mean_probability": 0.05110287293791771,
+      "logits": [
+        0.6386447548866272,
+        -2.9146840572357178,
+        -2.87850284576416,
+        -2.9732377529144287
+      ]
+    }
+  ],
+  "gate": "accuracy=1.0 AND min_positive-max_negative>=0.5 AND BCE<=0.5*initial_BCE",
+  "capacity_gate_passed": true,
+  "elapsed_seconds": 56.582180600147694,
+  "checkpoint_included": false
+}
