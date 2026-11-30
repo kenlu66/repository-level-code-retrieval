@@ -12,11 +12,12 @@ from pathlib import Path
 from experiments.bm25.bm25 import BM25Retriever, RankedFile
 from experiments.bm25.run import build_document
 from utility.evaluation import evaluate_ranking, extract_modified_files
-from utility.repository import get_repo_path, is_candidate, list_files, read_file
+from utility.repository import get_repo_path
 from utility.swebench import SweBenchInstance
 
 from .sampling import sample_negatives
 from .summary import FileSummary, cached_summary
+from .preparation_store import ResumeConflictError
 
 
 @dataclass(frozen=True)
@@ -42,8 +43,10 @@ def prepare_instance(
     Gold remains the full eligible set, not its intersection with retrieved files.
     """
     repo_path = get_repo_path(instance.repo, repo_dir)
-    paths = [p for p in list_files(repo_path, instance.base_commit) if is_candidate(p)]
-    sources = [read_file(repo_path, instance.base_commit, path) for path in paths]
+    # Import at call time: pilot shares the record types defined in this module.
+    from .pilot import read_sources_batch
+
+    paths, sources, _ = read_sources_batch(repo_path, instance.base_commit)
     ranking = BM25Retriever(
         paths, [build_document(p, s) for p, s in zip(paths, sources, strict=True)],
     ).search(instance.problem_statement, top_k=30)
@@ -126,3 +129,20 @@ def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str)
 def prepared_record(result: PreparedInstance) -> dict:
     """Serializable snapshot/candidate manifest for joining future model outputs."""
     return asdict(result)
+
+
+def restored_preparation(record: dict, instance: SweBenchInstance) -> PreparedInstance:
+    """Validate an existing prepared record against the current issue inputs."""
+    for key in ("instance_id", "repo", "base_commit"):
+        if record[key] != getattr(instance, key):
+            raise ResumeConflictError(f"Resume input changed: {instance.instance_id} ({key})")
+    if record["query"] != instance.problem_statement:
+        raise ResumeConflictError(f"Resume query changed: {instance.instance_id}")
+    summaries = tuple(FileSummary(**item) for item in record["summaries"])
+    gold = tuple(sorted(extract_modified_files(instance.patch).intersection(s.path for s in summaries)))
+    if gold != tuple(record["gold_files"]):
+        raise ResumeConflictError(f"Resume labels changed: {instance.instance_id}")
+    return PreparedInstance(
+        instance.instance_id, instance.repo, instance.base_commit, record["query"],
+        summaries, gold, tuple(RankedFile(**item) for item in record["bm25_ranking"]),
+    )

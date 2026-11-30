@@ -22,6 +22,7 @@ dependencies = [
   "jaxtyping>=0.3.2",
   "rank-bm25>=0.2.2",
   "unidiff>=1.0.1",
+  "transformers>=4.48,<5",
 ]
 
 [project.scripts]

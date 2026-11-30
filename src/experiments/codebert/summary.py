@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import warnings
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -29,7 +30,9 @@ def summarize_file(path: str, source: str) -> FileSummary:
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     lines = [path]
     try:
-        tree = ast.parse(source)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(source)
     except (SyntaxError, ValueError, RecursionError):
         return FileSummary(path, path, "fallback_path_only", digest)
 
