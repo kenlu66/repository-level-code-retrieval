@@ -1,0 +1,4 @@
+{"update": 1, "loss": 0.6537758260965347, "grad_norm": 6.658933639526367, "examples_in_update": 4, "train_seconds": 0.7460565000073984}
+{"update": 2, "loss": 0.6477563679218292, "grad_norm": 6.186999797821045, "examples_in_update": 4, "train_seconds": 0.27726209998945706}
+{"update": 3, "loss": 0.5998191460967064, "grad_norm": 4.470402717590332, "examples_in_update": 4, "train_seconds": 0.27341759999399073}
+{"update": 4, "loss": 0.6391830891370773, "grad_norm": 5.270198345184326, "examples_in_update": 4, "train_seconds": 0.26018260000273585, "dev_metrics": {"recall_at_1": 0.0, "recall_at_5": 0.07142857142857142, "recall_at_10": 0.07142857142857142, "recall_at_30": 0.7619047619047619, "reciprocal_rank": 0.1488095238095238, "all_gold_at_5": 0.0}}

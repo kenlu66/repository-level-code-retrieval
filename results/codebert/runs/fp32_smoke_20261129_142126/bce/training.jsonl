@@ -1,0 +1,2 @@
+{"update": 1, "loss": 0.694961816072464, "grad_norm": 15.790849685668945, "train_seconds": 0.44125829997938126}
+{"update": 2, "loss": 0.7992354035377502, "grad_norm": 7.892137050628662, "train_seconds": 0.1775160999968648, "dev_metrics": {"recall_at_1": 0.0, "recall_at_5": 1.0, "recall_at_10": 1.0, "recall_at_30": 1.0, "reciprocal_rank": 0.25, "all_gold_at_5": 1.0}}
