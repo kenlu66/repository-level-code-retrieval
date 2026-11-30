@@ -50,15 +50,19 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=ROOT / "data/cache/codebert/huggingface")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--objective", choices=("bce", "pairwise"), default="bce")
     args = parser.parse_args()
     if args.output_dir.exists():
         parser.error("--output-dir must be new")
     if args.threads <= 0:
         parser.error("--threads must be positive")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("CUDA unavailable")
     torch.set_num_threads(args.threads)
     seed_everything(42)
-    model = CodeBERTCrossEncoder.from_pretrained(cache_dir=args.cache_dir)
-    print(f"Loaded {MODEL_ID}@{MODEL_REVISION} on CPU", flush=True)
+    model = CodeBERTCrossEncoder.from_pretrained(cache_dir=args.cache_dir).to(args.device)
+    print(f"Loaded {MODEL_ID}@{MODEL_REVISION} on {args.device}", flush=True)
     # Exercise the exact 512-token boundary, not only short synthetic examples.
     boundary = model.encode_pairs(["issue " * 1000], ["path/module.py\n" + "function " * 1000])
     if boundary["input_ids"].shape[1] != 512:
@@ -70,10 +74,17 @@ def main():
     initial_encoder = model.encoder.encoder.layer[0].attention.self.query.weight.detach().clone()
     initial_head = model.head.weight.detach().clone()
     training = training_record(synthetic_instance("train"), "random")
-    pairs = [{"query": training["query"], "file_summary": p["file_summary"], "label": p["label"]}
+    pairs = [{"query": training["query"], "file_summary": p["file_summary"], "label": p["label"],
+              "instance_id": training["instance_id"]}
              for p in training["pairs"]]
     dev = [synthetic_instance("dev")]
-    config = TrainConfig(updates=2, batch_size=1, accumulation_steps=2, eval_every=2)
+    if args.device == "cuda":
+        for pair in pairs:
+            pair["query"] += " issue" * 220
+            pair["file_summary"] += " function" * 550
+        torch.cuda.reset_peak_memory_stats()
+    config = TrainConfig(updates=2, batch_size=1, accumulation_steps=2, eval_every=2,
+                         objective=args.objective)
     report = train(model, pairs, config, output_dir=args.output_dir,
                    evaluate=lambda current: evaluate_instances(current, dev, batch_size=2)[0]["metrics"],
                    provenance={"kind": "synthetic_neural_smoke_only", "pretrained": True})
@@ -82,9 +93,10 @@ def main():
     if not encoder_changed or not head_changed:
         raise AssertionError("Both encoder and scoring head must update")
     before = NeuralScorer(model, batch_size=2)(dev[0].query, dev[0].summaries)
+    peak = torch.cuda.max_memory_allocated() if args.device == "cuda" else None
     del model
     gc.collect()
-    restored = CodeBERTCrossEncoder.load_checkpoint(args.output_dir / "best")
+    restored = CodeBERTCrossEncoder.load_checkpoint(args.output_dir / "best").to(args.device)
     after = NeuralScorer(restored, batch_size=2)(dev[0].query, dev[0].summaries)
     max_difference = max(abs(a - b) for a, b in zip(before, after, strict=True))
     if max_difference > 1e-6:
@@ -97,7 +109,8 @@ def main():
         "max_pair_tokens_verified": 512, "encoder_updated": encoder_changed,
         "head_updated": head_changed, "reload_max_logit_difference": max_difference,
         "losses": [item["loss"] for item in report["history"]],
-        "device": "cpu", "torch": torch.__version__, "transformers": transformers.__version__,
+        "device": args.device, "precision": config.precision, "objective": args.objective,
+        "peak_cuda_bytes": peak, "torch": torch.__version__, "transformers": transformers.__version__,
         "python": platform.python_version(), "evaluation": summary,
     }
     if not all(math.isfinite(loss) for loss in result["losses"]):

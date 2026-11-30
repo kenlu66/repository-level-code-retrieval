@@ -3,6 +3,7 @@
 import ast
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -19,19 +20,29 @@ class FileSummary:
     version: str = SUMMARY_VERSION
 
 
-def summarize_file(path: str, source: str) -> FileSummary:
+def summarize_file(path: str, source: str, *, policy: str = SUMMARY_VERSION) -> FileSummary:
     """Keep paths, docstrings, classes and signatures, never function bodies.
 
     Legacy syntax unsupported by the host Python falls back to path-only. This
     deliberately avoids silently changing candidates or inserting full code.
     Token-budget truncation belongs to the eventual paired model tokenizer.
     """
+    if policy not in (SUMMARY_VERSION, "structure-v2"):
+        raise ValueError(f"Unknown summary policy: {policy}")
     digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
     lines = [path]
+    docs = []
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, RecursionError):
-        return FileSummary(path, path, "fallback_path_only", digest)
+        if policy == "structure-v2":
+            headers = [match.group(0).strip()[:160] for match in re.finditer(
+                r"(?m)^[ \t]*(?:class|def|async[ \t]+def)[ \t]+[A-Za-z_]\w*[^\r\n]*", source
+            )][:12]
+            if headers:
+                return FileSummary(path, "\n".join(lines + headers), "fallback_lexical_headers",
+                                   digest, policy)
+        return FileSummary(path, path, "fallback_path_only", digest, policy)
 
     def visit(node: ast.AST, scope: str = "") -> None:
         if isinstance(node, ast.ClassDef):
@@ -50,12 +61,21 @@ def summarize_file(path: str, source: str) -> FileSummary:
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             doc = ast.get_docstring(node)
             if doc:
-                lines.append(doc[:MAX_DOCSTRING_CHARS])
+                if policy == SUMMARY_VERSION:
+                    lines.append(doc[:MAX_DOCSTRING_CHARS])
+                else:
+                    docs.append(" ".join(doc.split())[:160])
         for child in ast.iter_child_nodes(node):
             visit(child, next_scope)
 
     visit(tree)
-    return FileSummary(path, "\n".join(lines), "ok", digest)
+    if policy == "structure-v2":
+        declarations = lines[1:]
+        # Sample across the full file rather than spending the prefix on one class.
+        if len(declarations) > 12:
+            declarations = [declarations[i * (len(declarations) - 1) // 11] for i in range(12)]
+        lines = [path, *(item[:120] for item in declarations), *docs[:3]]
+    return FileSummary(path, "\n".join(lines), "ok", digest, policy)
 
 
 def cached_summary(

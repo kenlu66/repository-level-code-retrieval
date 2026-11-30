@@ -28,6 +28,7 @@ class PreparedInstance:
     summaries: tuple[FileSummary, ...]
     gold_files: tuple[str, ...]
     bm25_ranking: tuple[RankedFile, ...]
+    candidate_count: int | None = None
 
 
 def prepare_instance(
@@ -58,13 +59,14 @@ def prepare_instance(
     )
 
 
-def training_record(result: PreparedInstance, strategy: str, *, seed: int = 42) -> dict:
+def training_record(result: PreparedInstance, strategy: str, *, seed: int = 42, sample=None) -> dict:
     """One train-only issue record; callers choose the training split explicitly."""
     summaries = {summary.path: summary for summary in result.summaries}
-    sample = sample_negatives(
-        result.instance_id, summaries, result.gold_files,
-        [item.path for item in result.bm25_ranking], strategy, seed=seed,
-    )
+    if sample is None:
+        sample = sample_negatives(
+            result.instance_id, summaries, result.gold_files,
+            [item.path for item in result.bm25_ranking], strategy, seed=seed,
+        )
     pairs = [
         {"path": path, "file_summary": summaries[path].text, "label": 1,
          "negative_source": None}
@@ -87,7 +89,8 @@ def training_record(result: PreparedInstance, strategy: str, *, seed: int = 42) 
 Scorer = Callable[[str, Sequence[FileSummary]], Sequence[float]]
 
 
-def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str) -> dict:
+def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str,
+                  neural_weight: float = 1.0) -> dict:
     """Score ONLY the original top-30; preserve baseline scores and full gold.
 
     Equal neural scores preserve BM25 order. No eligible gold is excluded;
@@ -95,12 +98,21 @@ def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str)
     """
     summaries = {item.path: item for item in result.summaries}
     candidates = result.bm25_ranking
+    if not 0 <= neural_weight <= 1:
+        raise ValueError("neural_weight must be in [0, 1]")
     scores = [float(score) for score in scorer(
         result.query, tuple(summaries[item.path] for item in candidates),
     )]
     if len(scores) != len(candidates) or not all(math.isfinite(s) for s in scores):
         raise ValueError("Scorer must return one finite score per candidate")
     order = sorted(range(len(candidates)), key=lambda i: (-scores[i], candidates[i].rank))
+    combined = {}
+    if neural_weight < 1:
+        # Weighted reciprocal rank fusion avoids mixing uncalibrated score scales.
+        combined = {i: (1 - neural_weight) / (60 + candidates[i].rank)
+                    + neural_weight / (60 + neural_rank)
+                    for neural_rank, i in enumerate(order, start=1)}
+        order.sort(key=lambda i: (-combined[i], candidates[i].rank))
     baseline_paths = [item.path for item in candidates]
     reranked_paths = [candidates[i].path for i in order]
     gold = result.gold_files
@@ -111,13 +123,15 @@ def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str)
     return {
         "instance_id": result.instance_id, "repo": result.repo,
         "base_commit": result.base_commit, "scorer": scorer_name,
-        "candidate_count": len(summaries), "gold_files": list(gold),
+        "candidate_count": result.candidate_count if result.candidate_count is not None else len(summaries),
+        "gold_files": list(gold),
         "evaluation_status": "evaluated" if gold else "excluded_no_eligible_gold",
         "baseline_metrics": baseline_metrics, "metrics": neural_metrics,
         "summary_fallback_count": sum(s.parse_status != "ok" for s in result.summaries),
         "ranking": [
             {"path": candidates[i].path, "rank": rank, "neural_score": scores[i],
-             "bm25_rank": candidates[i].rank, "bm25_score": candidates[i].score}
+             "bm25_rank": candidates[i].rank, "bm25_score": candidates[i].score,
+             **({"hybrid_score": combined[i]} if combined else {})}
             for rank, i in enumerate(order, start=1)
         ],
     }
@@ -125,4 +139,7 @@ def rerank_record(result: PreparedInstance, scorer: Scorer, *, scorer_name: str)
 
 def prepared_record(result: PreparedInstance) -> dict:
     """Serializable snapshot/candidate manifest for joining future model outputs."""
-    return asdict(result)
+    record = asdict(result)
+    if result.candidate_count is None:
+        del record["candidate_count"]
+    return record

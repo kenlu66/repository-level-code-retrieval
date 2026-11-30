@@ -64,6 +64,7 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
             summaries=tuple(FileSummary(**s) for s in record["summaries"]),
             gold_files=tuple(record["gold_files"]),
             bm25_ranking=tuple(RankedFile(**r) for r in record["bm25_ranking"]),
+            candidate_count=record.get("candidate_count"),
         )
         paths = [s.path for s in result.summaries]
         retrieved = [r.path for r in result.bm25_ranking]
@@ -71,7 +72,10 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
             raise ValueError("Duplicate instance ID or candidate path")
         if not set(result.gold_files) <= set(paths):
             raise ValueError("Gold files must be eligible snapshot files")
-        if (not 0 < len(retrieved) <= 30 or len(set(retrieved)) != len(retrieved)
+        count = len(paths) if result.candidate_count is None else result.candidate_count
+        invalid_size = (len(retrieved) != min(count, 30) if result.candidate_count is not None
+                        else not 0 < len(retrieved) <= 30)
+        if (count < len(paths) or invalid_size or len(set(retrieved)) != len(retrieved)
                 or not set(retrieved) <= set(paths)
                 or [r.rank for r in result.bm25_ranking] != list(range(1, len(retrieved) + 1))):
             raise ValueError("Invalid top-30 candidate ranking")
@@ -82,9 +86,11 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
     return results, manifest
 
 
-def evaluate_instances(model, instances, *, batch_size=4) -> tuple[dict, list[dict]]:
+def evaluate_instances(model, instances, *, batch_size=4, neural_weight=1.0) -> tuple[dict, list[dict]]:
     scorer = NeuralScorer(model, batch_size=batch_size)
-    records = [rerank_record(item, scorer, scorer_name="CodeBERT_finetuned") for item in instances]
+    name = "CodeBERT_finetuned" if neural_weight == 1 else "BM25_CodeBERT_RRF"
+    records = [rerank_record(item, scorer, scorer_name=name, neural_weight=neural_weight)
+               for item in instances]
     evaluated = [FileLocalizationMetrics(**r["metrics"]) for r in records if r["metrics"] is not None]
     baseline = [FileLocalizationMetrics(**r["baseline_metrics"]) for r in records if r["metrics"] is not None]
     if not evaluated:

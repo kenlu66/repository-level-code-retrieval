@@ -17,7 +17,10 @@ from experiments.codebert.diagnostics import inspect_pair, classification_stats,
 from experiments.codebert.model import CodeBERTCrossEncoder, NeuralScorer
 from experiments.codebert.run import PreparedInstance, prepared_record
 from experiments.codebert.summary import summarize_file
-from experiments.codebert.training import TrainConfig, seed_everything, train
+from experiments.codebert.training import (
+    TrainConfig, pairwise_logistic_loss, ranking_comparisons, seed_everything, train,
+)
+from experiments.codebert.truncation import InputConfig, PairInputEncoder
 
 
 @pytest.fixture
@@ -168,6 +171,85 @@ def test_input_audit_reproduces_exact_model_tokens(model):
     assert audit["pair_tokens"] == 512
     assert audit["query_truncated"] and audit["summary_truncated"]
     assert audit["header_markers_visible"] == audit["header_markers_total"] == 1
+
+
+def test_pairwise_loss_and_gradient_direction():
+    pos = torch.tensor([2.0], requires_grad=True)
+    neg = torch.tensor([-1.0], requires_grad=True)
+    loss = pairwise_logistic_loss(pos, neg)
+    assert loss.item() < pairwise_logistic_loss(neg, pos).item()
+    loss.backward()
+    assert pos.grad.item() < 0 < neg.grad.item()
+    assert pos.grad.item() == pytest.approx(-neg.grad.item())
+
+
+def test_pairing_reuses_all_negatives_and_matches_same_issue():
+    items = [
+        {"instance_id": issue, "query": issue, "label": label, "file_summary": f"{label}-{index}"}
+        for issue in ("a", "b") for label, count in ((0, 6), (1, 2)) for index in range(count)
+    ]
+    comparisons = ranking_comparisons(items, seed=42)
+    assert comparisons == ranking_comparisons(items, seed=42)
+    assert comparisons != ranking_comparisons(items, seed=43)
+    assert all(p["instance_id"] == n["instance_id"] and p["label"] == 1 and n["label"] == 0
+               for p, n in comparisons)
+    assert {id(n) for _, n in comparisons} == {id(item) for item in items if item["label"] == 0}
+    assert [sum(p is item for p, _ in comparisons) for item in items if item["label"] == 1] == [3] * 4
+
+
+def test_pairwise_epoch_counts_partial_accumulation_groups(model, tmp_path):
+    positive, negative = pairs()
+    items = [{**positive, "instance_id": "train-1"}] + [
+        {**negative, "file_summary": f"negative {i}", "instance_id": "train-1"} for i in range(3)
+    ]
+    config = TrainConfig(objective="pairwise", epochs=2, batch_size=1, accumulation_steps=2)
+    report = train(model, items, config, output_dir=tmp_path / "pairwise", evaluate=metrics)
+    assert report["examples_per_epoch"] == 3
+    assert report["optimizer_updates_per_epoch"] == 2
+    assert report["optimizer_updates"] == 4
+    assert report["comparison_presentations"] == 6
+    assert report["issue_file_inputs_processed"] == 12
+    assert [row["examples_in_update"] for row in report["history"]] == [2, 1, 2, 1]
+    assert [row["update"] for row in report["history"] if "dev_metrics" in row] == [2, 4]
+
+
+def test_query_aware_retains_late_signature_and_query_tail(model, tmp_path):
+    path = "nested/" * 30 + "client.py"
+    signature = "def Client.connectDB(timeout):"
+    query = "Start failure " + "noise " * 200 + "\nTraceback: Client.connectDB"
+    summary = f"{path}\n" + "This is unrelated. " * 300 + "\nclass Global():\n"
+    summary += signature + "\nTimeout during database connection."
+    prefix = inspect_pair(model.tokenizer, query, summary)
+    model.input_encoder = PairInputEncoder(model.tokenizer, InputConfig(truncation="query_aware"))
+    audit = inspect_pair(model.tokenizer, query, summary, input_encoder=model.input_encoder)
+    assert prefix["function_signatures_retained"] == 0
+    assert audit["function_signatures_retained"] == 1
+    assert audit["filename_retained"] and not audit["full_path_retained"]
+    assert "class Global" in audit["visible_summary"]
+    assert signature in audit["visible_summary"]
+    assert "Timeout during database connection." in audit["visible_summary"]
+    assert "Start failure" in audit["visible_query"] and "Client.connectDB" in audit["visible_query"]
+    assert audit["pair_tokens"] <= 512 < audit["untruncated_pair_tokens"]
+    before = model.encode_pairs([query], [summary])["input_ids"]
+    model.save_checkpoint(tmp_path / "query_aware")
+    restored = CodeBERTCrossEncoder.load_checkpoint(tmp_path / "query_aware")
+    assert restored.input_settings() == model.input_settings()
+    assert torch.equal(before, restored.encode_pairs([query], [summary])["input_ids"])
+
+
+def test_query_aware_uses_full_issue_and_splits_identifiers(model):
+    encoder = PairInputEncoder(model.tokenizer, InputConfig(truncation="query_aware"))
+    query = "opening context " + "prefix " * 200 + "read HTTP response " + "suffix " * 200
+    target = "def readHTTPResponse(value):"
+    lines = [f"def unrelated_{i}(value):" for i in range(120)]
+    summary = "x.py\n" + "\n".join([*lines, target])
+    audit = inspect_pair(model.tokenizer, query, summary, input_encoder=encoder)
+    assert "read HTTP response" not in audit["visible_query"]
+    assert target in audit["visible_summary"]
+    assert audit["function_signatures_retained"] > 1
+    assert audit["pair_tokens"] <= 512
+    _, tokens = encoder.select("short complaint", "pkg/legacy.py")
+    assert model.tokenizer.decode(tokens) == "pkg/legacy.py"
 
 
 def test_capacity_gate_rejects_majority_class_and_accepts_separation():
