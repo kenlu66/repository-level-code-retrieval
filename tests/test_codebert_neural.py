@@ -117,6 +117,109 @@ def test_dev_selection_keeps_best_checkpoint_not_last(model, tmp_path):
     assert metadata["metadata"]["update"] == 1
 
 
+def test_constant_epoch_source_reproduces_static_training(model, tmp_path):
+    reference = copy.deepcopy(model)
+    config = TrainConfig(epochs=2, accumulation_steps=1)
+    static = train(reference, pairs(), config, output_dir=tmp_path / "static", evaluate=metrics)
+    calls = []
+
+    def source(epoch):
+        calls.append(epoch)
+        return pairs()
+
+    dynamic = train(model, pairs(), config, output_dir=tmp_path / "dynamic", evaluate=metrics,
+                    epoch_pairs=source, epoch_metadata=lambda epoch: {"epoch": epoch})
+    assert calls == [2]
+    assert [row["loss"] for row in dynamic["history"]] == [row["loss"] for row in static["history"]]
+    assert all(torch.equal(value, reference.state_dict()[key]) for key, value in model.state_dict().items())
+    assert [entry["epoch"] for entry in dynamic["sampling_epochs"]] == [1, 2]
+    assert not (tmp_path / "static/epoch_sampling.jsonl").exists()
+
+
+def test_dynamic_refresh_uses_one_optimizer_and_keeps_partial_groups(model, tmp_path, monkeypatch):
+    positive, negative = pairs()
+    first = [{**positive, "instance_id": "train-1"}] + [
+        {**negative, "instance_id": "train-1", "file_summary": f"negative {i}"} for i in range(3)
+    ]
+    optimizers = []
+    original = torch.optim.AdamW
+
+    def create(*args, **kwargs):
+        optimizer = original(*args, **kwargs)
+        optimizers.append(optimizer)
+        return optimizer
+
+    monkeypatch.setattr(torch.optim, "AdamW", create)
+    second = [{**p, "file_summary": p["file_summary"] + " database"} for p in first]
+    report = train(model, first, TrainConfig(epochs=2, objective="pairwise", accumulation_steps=2),
+                   output_dir=tmp_path / "refresh", evaluate=metrics,
+                   epoch_pairs=lambda epoch: second)
+    assert len(optimizers) == 1
+    assert optimizers[0].state[model.head.weight]["step"].item() == 4
+    assert report["optimizer_updates"] == 4
+    assert report["comparison_presentations"] == 6
+    assert [row["examples_in_update"] for row in report["history"]] == [2, 1, 2, 1]
+
+
+def test_dynamic_refresh_rejects_updates_only_and_changed_pair_budget(model, tmp_path):
+    with pytest.raises(ValueError, match="requires epochs"):
+        train(model, pairs(), TrainConfig(updates=2), output_dir=tmp_path / "updates",
+              evaluate=metrics, epoch_pairs=lambda epoch: pairs())
+    assert not (tmp_path / "updates").exists()
+    with pytest.raises(ValueError, match="pair budget"):
+        train(model, pairs(), TrainConfig(epochs=2), output_dir=tmp_path / "bad_budget",
+              evaluate=metrics, epoch_pairs=lambda epoch: pairs()[:1])
+
+
+def test_dynamic_training_and_evaluation_clis_with_offline_tiny_model(model, tmp_path, monkeypatch):
+    """Exercise CLI wiring and checkpoint reload without downloading CodeBERT."""
+    import runpy
+    import sys
+    from zipfile import ZipFile
+    from test_codebert_resampling import make_zip
+    from experiments.codebert.dynamic_sampling import prepare_dynamic_dataset
+    from experiments.codebert.resampling import build_resampled_dataset
+
+    archive = tmp_path / "prepared.zip"
+    make_zip(archive)
+    static = tmp_path / "static"
+    build_resampled_dataset(archive, static)
+    snapshots = tmp_path / "snapshots.jsonl"
+    with ZipFile(archive) as source:
+        snapshots.write_bytes(source.read("prepared/train/instances.jsonl"))
+    dynamic = tmp_path / "dynamic"
+    prepare_dynamic_dataset(static, snapshots, dynamic, epochs=2, strategies=("hard",))
+
+    def offline_pretrained(cls, **kwargs):
+        result = copy.deepcopy(model)
+        result.input_encoder = PairInputEncoder(result.tokenizer, kwargs["input_config"])
+        return result
+
+    monkeypatch.setattr(CodeBERTCrossEncoder, "from_pretrained", classmethod(offline_pretrained))
+    root = Path(__file__).resolve().parents[1]
+    output = tmp_path / "trained"
+    monkeypatch.setattr(sys, "argv", [
+        "train_codebert.py", "--train-pairs", str(dynamic / "train/hard.jsonl"), "--strategy", "hard",
+        "--epoch-schedule", str(dynamic / "epoch_schedule.json"),
+        "--dev-instances", str(dynamic / "dev/instances.jsonl"), "--output-dir", str(output),
+        "--device", "cpu", "--objective", "pairwise", "--truncation", "query_aware",
+        "--epochs", "2", "--threads", "1",
+    ])
+    runpy.run_path(str(root / "scripts/train_codebert.py"), run_name="__main__")
+    report = json.loads((output / "report.json").read_text())
+    assert report["optimizer_updates"] == 34
+    assert report["provenance"]["sampling_config"]["per_epoch_resampling"] is True
+    assert [entry["epoch"] for entry in report["sampling_epochs"]] == [1, 2]
+    evaluation = tmp_path / "evaluated"
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_codebert.py", "--checkpoint", str(output / "best"),
+        "--instances", str(dynamic / "dev/instances.jsonl"), "--split", "dev",
+        "--output-dir", str(evaluation), "--device", "cpu", "--threads", "1",
+    ])
+    runpy.run_path(str(root / "scripts/evaluate_codebert.py"), run_name="__main__")
+    assert json.loads((evaluation / "metrics.json").read_text())["metrics"] == report["best_dev_metrics"]
+
+
 def test_prepared_loader_evaluation_and_split_guard(model, tmp_path):
     instance = PreparedInstance("dev-1", "owner/repo", "a" * 40, "parser error",
         (summarize_file("a.py", "def process(): pass"), summarize_file("b.py", "pass")),

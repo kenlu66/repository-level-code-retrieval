@@ -89,21 +89,26 @@ def pairwise_logistic_loss(positive_logits, negative_logits):
     return nn.functional.softplus(negative_logits - positive_logits).mean()
 
 
-def _update_examples(examples, config, updates):
+def _update_examples(examples, config, updates, *, epoch_examples=None):
     rng = random.Random(config.seed)
     size = config.batch_size * config.accumulation_steps
     if config.epochs is not None:
-        for _ in range(config.epochs):
-            order = rng.sample(range(len(examples)), len(examples))
+        for epoch in range(1, config.epochs + 1):
+            current = examples if epoch_examples is None else epoch_examples(epoch)
+            if len(current) != len(examples):
+                raise ValueError("Epoch refresh changed the number of training examples")
+            order = rng.sample(range(len(current)), len(current))
             order.reverse()
             for start in range(0, len(order), size):
-                yield [examples[index] for index in order[start:start + size]]
+                yield [current[index] for index in order[start:start + size]]
         return
 
     def shuffled_stream():
         while True:
             yield from reversed(rng.sample(range(len(examples)), len(examples)))
 
+    if epoch_examples is not None:
+        raise ValueError("Epoch-specific data requires an explicit epoch budget")
     order = shuffled_stream()
     for _ in range(updates):
         yield [examples[index] for index in islice(order, size)]
@@ -112,6 +117,7 @@ def _update_examples(examples, config, updates):
 def train(
     model: CodeBERTCrossEncoder, pairs: list[dict], config: TrainConfig,
     *, output_dir: Path, evaluate, provenance: dict | None = None,
+    epoch_pairs=None, epoch_metadata=None,
 ) -> dict:
     """Run an update budget or exact shuffled epochs; select by Recall@5 then MRR.
 
@@ -120,6 +126,8 @@ def train(
     partial accumulation group, with loss weighted by the number of examples.
     """
     config.validate()
+    if epoch_pairs is not None and config.epochs is None:
+        raise ValueError("Dynamic sampling requires epochs, not a fixed update budget")
     if not pairs or any(p["label"] not in (0, 1) for p in pairs):
         raise ValueError("Training requires nonempty binary-labeled pairs")
     device = next(model.parameters()).device
@@ -150,9 +158,29 @@ def train(
     best_key, best_update, best_metrics = None, None, None
     history = []
     presentations = 0
+    sampling_epochs = []
     started = time.perf_counter()
+
+    def examples_for_epoch(epoch):
+        if epoch == 1:
+            current = examples
+        else:
+            current_pairs = epoch_pairs(epoch)
+            if len(current_pairs) != len(pairs) or any(p["label"] not in (0, 1) for p in current_pairs):
+                raise ValueError("Epoch refresh changed the pair budget or binary labels")
+            current = ranking_comparisons(current_pairs, seed=config.seed) if pairwise else current_pairs
+        entry = {"epoch": epoch, "training_examples": len(current),
+                 **(epoch_metadata(epoch) if epoch_metadata is not None else {})}
+        sampling_epochs.append(entry)
+        with (output_dir / "epoch_sampling.jsonl").open("a", encoding="utf-8") as audit:
+            audit.write(json.dumps(entry) + "\n")
+        print(json.dumps({"event": "epoch_sampling", **entry}), flush=True)
+        return current
+
     with (output_dir / "training.jsonl").open("w", encoding="utf-8") as log:
-        for update, group in enumerate(_update_examples(examples, config, updates), start=1):
+        groups = _update_examples(examples, config, updates,
+                                  epoch_examples=examples_for_epoch if epoch_pairs is not None else None)
+        for update, group in enumerate(groups, start=1):
             update_started = time.perf_counter()
             model.train()
             optimizer.zero_grad(set_to_none=True)
@@ -226,5 +254,7 @@ def train(
     if device.type == "cuda":
         report["peak_cuda_allocated_bytes"] = torch.cuda.max_memory_allocated(device)
         report["peak_cuda_reserved_bytes"] = torch.cuda.max_memory_reserved(device)
+    if epoch_pairs is not None:
+        report["sampling_epochs"] = sampling_epochs
     (output_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
