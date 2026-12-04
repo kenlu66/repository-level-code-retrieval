@@ -27,7 +27,11 @@ def main():
     parser.add_argument("--cache-dir", type=Path, default=ROOT / "data/cache/codebert/huggingface")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--precision", choices=["fp32", "fp16", "bf16"], default="fp32")
-    parser.add_argument("--objective", choices=["bce", "pairwise"], default="bce")
+    parser.add_argument("--objective", choices=["bce", "pairwise", "listwise"], default="bce")
+    parser.add_argument("--listwise-temperature", type=float, default=1.0,
+                        help="Within-issue softmax temperature for the listwise objective")
+    parser.add_argument("--listwise-file-batch-size", type=int, default=8,
+                        help="Maximum files per listwise encoder chunk; large lists use checkpointing")
     parser.add_argument("--truncation", choices=["prefix", "query_aware"], default="prefix")
     parser.add_argument("--query-token-cap", type=int, default=192)
     parser.add_argument("--neural-weight", type=float, default=1.0,
@@ -35,8 +39,10 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     budget = parser.add_mutually_exclusive_group()
     budget.add_argument("--updates", type=int, help="Explicit update budget (default: 10 without --epochs)")
-    budget.add_argument("--epochs", type=int, help="Exact passes through pointwise pairs or comparisons")
-    parser.add_argument("--batch-size", type=int, default=1)
+    budget.add_argument("--epochs", type=int,
+                        help="Exact passes through pairs, comparisons, or issue lists")
+    parser.add_argument("--batch-size", type=int, default=1,
+                        help="Training units per micro-batch (issues for listwise)")
     parser.add_argument("--accumulation-steps", type=int, default=4)
     parser.add_argument("--learning-rate", type=float, default=2e-5)
     parser.add_argument("--eval-every", type=int,
@@ -47,6 +53,8 @@ def main():
     config = TrainConfig(seed=args.seed, updates=args.updates, batch_size=args.batch_size,
                          accumulation_steps=args.accumulation_steps, learning_rate=args.learning_rate,
                          eval_every=args.eval_every, precision=args.precision, objective=args.objective,
+                         listwise_temperature=args.listwise_temperature,
+                         listwise_file_batch_size=args.listwise_file_batch_size,
                          epochs=args.epochs)
     config.validate()
     if args.output_dir.exists():

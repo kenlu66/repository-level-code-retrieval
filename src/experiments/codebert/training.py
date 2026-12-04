@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
+from torch.utils.checkpoint import checkpoint
 
 from .diagnostics import inspect_pair
 from .model import CodeBERTCrossEncoder
@@ -42,9 +43,12 @@ class TrainConfig:
     precision: str = "fp32"
     objective: str = "bce"
     epochs: int | None = None
+    listwise_temperature: float = 1.0
+    listwise_file_batch_size: int = 8
 
     def validate(self):
-        counts = (self.updates, self.batch_size, self.accumulation_steps, self.eval_every, self.epochs)
+        counts = (self.updates, self.batch_size, self.accumulation_steps, self.eval_every,
+                  self.epochs, self.listwise_file_batch_size)
         if any(value is not None and value <= 0 for value in counts):
             raise ValueError("Training counts must be positive")
         if self.updates is not None and self.epochs is not None:
@@ -55,8 +59,10 @@ class TrainConfig:
             raise ValueError("weight_decay must be nonnegative and finite")
         if self.precision not in ("fp32", "fp16", "bf16"):
             raise ValueError("precision must be fp32, fp16, or bf16")
-        if self.objective not in ("bce", "pairwise"):
-            raise ValueError("objective must be bce or pairwise")
+        if self.objective not in ("bce", "pairwise", "listwise"):
+            raise ValueError("objective must be bce, pairwise, or listwise")
+        if not math.isfinite(self.listwise_temperature) or self.listwise_temperature <= 0:
+            raise ValueError("listwise_temperature must be positive and finite")
 
     def schedule(self, examples_per_epoch):
         if examples_per_epoch <= 0:
@@ -87,6 +93,37 @@ def ranking_comparisons(pairs, *, seed=42):
 
 def pairwise_logistic_loss(positive_logits, negative_logits):
     return nn.functional.softplus(negative_logits - positive_logits).mean()
+
+
+def listwise_groups(pairs):
+    """Collect one variable-length positive/negative list per issue."""
+    grouped = defaultdict(list)
+    for pair in pairs:
+        grouped[pair["instance_id"]].append(pair)
+    groups = []
+    for instance_id, issue_pairs in grouped.items():
+        labels = {pair["label"] for pair in issue_pairs}
+        if labels != {0, 1}:
+            raise ValueError(f"Listwise issue {instance_id} needs positive and negative files")
+        if len({pair["query"] for pair in issue_pairs}) != 1:
+            raise ValueError("An instance ID has inconsistent issue text")
+        groups.append(issue_pairs)
+    return groups
+
+
+def listwise_softmax_loss(logits, labels, *, temperature=1.0):
+    """Cross-entropy with uniform target mass over all relevant files."""
+    if logits.ndim != 1 or labels.ndim != 1 or logits.shape != labels.shape or logits.numel() == 0:
+        raise ValueError("Listwise logits and labels must be equal nonempty vectors")
+    if not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError("temperature must be positive and finite")
+    if not torch.all((labels == 0) | (labels == 1)):
+        raise ValueError("Listwise labels must be binary")
+    positives = labels.bool()
+    if not positives.any() or positives.all():
+        raise ValueError("A listwise group needs positive and negative files")
+    log_probabilities = nn.functional.log_softmax(logits / temperature, dim=0)
+    return -log_probabilities[positives].mean()
 
 
 def _update_examples(examples, config, updates):
@@ -128,7 +165,14 @@ def train(
     if config.precision == "bf16" and not torch.cuda.is_bf16_supported():
         raise ValueError("This CUDA device does not support bf16")
     pairwise = config.objective == "pairwise"
-    examples = ranking_comparisons(pairs, seed=config.seed) if pairwise else pairs
+    listwise = config.objective == "listwise"
+    if pairwise:
+        examples = ranking_comparisons(pairs, seed=config.seed)
+    elif listwise:
+        examples = listwise_groups(pairs)
+    else:
+        examples = pairs
+    list_sizes = [len(issue_pairs) for issue_pairs in examples] if listwise else []
     updates, updates_per_epoch, eval_every = config.schedule(len(examples))
     actual_config = {**asdict(config), "updates": updates, "eval_every": eval_every}
     input_settings = model.input_settings()
@@ -141,7 +185,10 @@ def train(
     seed_everything(config.seed)
     print(json.dumps({"objective": config.objective, "examples_per_epoch": len(examples),
                       "optimizer_updates_per_epoch": updates_per_epoch, "optimizer_updates": updates,
-                      "eval_every": eval_every, "input_encoding": input_settings}), flush=True)
+                      "eval_every": eval_every, "input_encoding": input_settings,
+                      "listwise_temperature": config.listwise_temperature if listwise else None,
+                      "listwise_file_batch_size": config.listwise_file_batch_size if listwise else None,
+                      "maximum_list_size": max(list_sizes) if listwise else None}), flush=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config.learning_rate,
                                  weight_decay=config.weight_decay)
     scaler = torch.amp.GradScaler("cuda", enabled=config.precision == "fp16")
@@ -150,6 +197,8 @@ def train(
     best_key, best_update, best_metrics = None, None, None
     history = []
     presentations = 0
+    inputs_processed = 0
+    checkpointed_inputs = 0
     started = time.perf_counter()
     with (output_dir / "training.jsonl").open("w", encoding="utf-8") as log:
         for update, group in enumerate(_update_examples(examples, config, updates), start=1):
@@ -159,15 +208,68 @@ def train(
             mean_loss = 0.0
             for start in range(0, len(group), config.batch_size):
                 batch_examples = group[start:start + config.batch_size]
-                batch_pairs = [pair for comparison in batch_examples for pair in comparison] if pairwise else batch_examples
-                batch = model.encode_pairs([p["query"] for p in batch_pairs],
-                                           [p["file_summary"] for p in batch_pairs])
+                if pairwise:
+                    batch_pairs = [pair for comparison in batch_examples for pair in comparison]
+                elif listwise:
+                    batch_pairs = [pair for issue_pairs in batch_examples for pair in issue_pairs]
+                else:
+                    batch_pairs = batch_examples
+                if listwise:
+                    # A few issues have many gold files and therefore very large
+                    # 1:3 sampled lists. Encode bounded file chunks and retain an
+                    # exact list-level graph via activation checkpointing.
+                    use_checkpoint = len(batch_pairs) > config.listwise_file_batch_size
+                    logit_chunks = []
+                    for file_start in range(0, len(batch_pairs), config.listwise_file_batch_size):
+                        file_pairs = batch_pairs[file_start:file_start + config.listwise_file_batch_size]
+                        batch = model.encode_pairs([p["query"] for p in file_pairs],
+                                                   [p["file_summary"] for p in file_pairs])
+                        with torch.autocast(device_type=device.type, dtype=dtype,
+                                            enabled=config.precision != "fp32"):
+                            if use_checkpoint:
+                                keys = tuple(batch)
+                                values = tuple(batch[key] for key in keys)
+                                chunk_logits = checkpoint(
+                                    lambda *tensors, input_keys=keys: model(
+                                        **dict(zip(input_keys, tensors, strict=True))
+                                    ),
+                                    *values, use_reentrant=False,
+                                )
+                            else:
+                                chunk_logits = model(**batch)
+                        logit_chunks.append(chunk_logits.float())
+                    logits = torch.cat(logit_chunks)
+                    if use_checkpoint:
+                        checkpointed_inputs += len(batch_pairs)
+                else:
+                    batch = model.encode_pairs([p["query"] for p in batch_pairs],
+                                               [p["file_summary"] for p in batch_pairs])
+                    with torch.autocast(device_type=device.type, dtype=dtype,
+                                        enabled=config.precision != "fp32"):
+                        logits = model(**batch).float()
                 with torch.autocast(device_type=device.type, dtype=dtype,
                                     enabled=config.precision != "fp32"):
-                    logits = model(**batch).float()
                     if pairwise:
                         scores = logits.reshape(-1, 2)
                         loss = pairwise_logistic_loss(scores[:, 0], scores[:, 1])
+                    elif listwise:
+                        issue_losses = []
+                        offset = 0
+                        for issue_pairs in batch_examples:
+                            size = len(issue_pairs)
+                            issue_logits = logits[offset:offset + size]
+                            issue_labels = torch.tensor(
+                                [pair["label"] for pair in issue_pairs],
+                                dtype=torch.long, device=device,
+                            )
+                            issue_losses.append(listwise_softmax_loss(
+                                issue_logits, issue_labels,
+                                temperature=config.listwise_temperature,
+                            ))
+                            offset += size
+                        if offset != len(logits):
+                            raise RuntimeError("Listwise score boundaries do not match model outputs")
+                        loss = torch.stack(issue_losses).mean()
                     else:
                         labels = torch.tensor([p["label"] for p in batch_pairs], dtype=torch.float32, device=device)
                         loss = criterion(logits, labels)
@@ -176,6 +278,7 @@ def train(
                 weight = len(batch_examples) / len(group)
                 mean_loss += loss.item() * weight
                 scaler.scale(loss * weight).backward()
+                inputs_processed += len(batch_pairs)
             scaler.unscale_(optimizer)
             grad_norm = nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
             scaler.step(optimizer)
@@ -203,16 +306,26 @@ def train(
     report = {
         "train_config": actual_config, "training_pairs": len(pairs),
         "objective": config.objective, "input_encoding": input_settings,
-        "example_unit": "comparison" if pairwise else "issue_file_pair",
+        "example_unit": ("comparison" if pairwise else
+                         "issue_list" if listwise else "issue_file_pair"),
         "examples_per_epoch": len(examples), "optimizer_updates_per_epoch": updates_per_epoch,
         "optimizer_updates": len(history),
         "best_update": best_update, "best_dev_metrics": best_metrics,
         "history": history, "provenance": provenance or {},
         "effective_batch_size": config.batch_size * config.accumulation_steps,
-        "pair_presentations": presentations * (2 if pairwise else 1),
-        "issue_file_inputs_processed": presentations * (2 if pairwise else 1),
+        "effective_batch_unit": "issue_list" if listwise else
+                                "comparison" if pairwise else "issue_file_pair",
+        "pair_presentations": inputs_processed,
+        "issue_file_inputs_processed": inputs_processed,
+        "activation_checkpointed_inputs": checkpointed_inputs,
+        "encoder_forward_input_computations": inputs_processed + checkpointed_inputs,
         "comparisons_per_pass": len(examples) if pairwise else None,
         "comparison_presentations": presentations if pairwise else None,
+        "issue_lists_per_pass": len(examples) if listwise else None,
+        "issue_list_presentations": presentations if listwise else None,
+        "minimum_list_size": min(list_sizes) if listwise else None,
+        "maximum_list_size": max(list_sizes) if listwise else None,
+        "mean_list_size": sum(list_sizes) / len(list_sizes) if listwise else None,
         "elapsed_seconds": time.perf_counter() - started,
     }
     diagnostic_indices = sorted({0, min(1, len(pairs) - 1),

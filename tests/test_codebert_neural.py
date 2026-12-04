@@ -18,7 +18,8 @@ from experiments.codebert.model import CodeBERTCrossEncoder, NeuralScorer
 from experiments.codebert.run import PreparedInstance, prepared_record
 from experiments.codebert.summary import summarize_file
 from experiments.codebert.training import (
-    TrainConfig, pairwise_logistic_loss, ranking_comparisons, seed_everything, train,
+    TrainConfig, listwise_groups, listwise_softmax_loss, pairwise_logistic_loss,
+    ranking_comparisons, seed_everything, train,
 )
 from experiments.codebert.truncation import InputConfig, PairInputEncoder
 
@@ -211,6 +212,58 @@ def test_pairwise_epoch_counts_partial_accumulation_groups(model, tmp_path):
     assert report["issue_file_inputs_processed"] == 12
     assert [row["examples_in_update"] for row in report["history"]] == [2, 1, 2, 1]
     assert [row["update"] for row in report["history"] if "dev_metrics" in row] == [2, 4]
+
+
+def test_listwise_loss_handles_multiple_positives_and_is_permutation_invariant():
+    logits = torch.tensor([1.0, -0.5, 0.5, -1.0], requires_grad=True)
+    labels = torch.tensor([1, 0, 1, 0])
+    loss = listwise_softmax_loss(logits, labels)
+    improved = listwise_softmax_loss(logits.detach() + torch.tensor([1.0, -1.0, 1.0, -1.0]), labels)
+    order = torch.tensor([3, 1, 0, 2])
+    assert improved < loss
+    assert listwise_softmax_loss(logits[order], labels[order]) == pytest.approx(loss.item())
+    assert listwise_softmax_loss(logits + 100, labels) == pytest.approx(loss.item())
+    loss.backward()
+    assert logits.grad[labels == 0].gt(0).all()
+
+
+def test_listwise_groups_keep_issues_separate_and_validate_queries():
+    items = [
+        {"instance_id": issue, "query": issue, "label": label, "file_summary": f"{issue}-{label}-{i}"}
+        for issue in ("a", "b") for label, count in ((0, 3), (1, 1)) for i in range(count)
+    ]
+    groups = listwise_groups(items)
+    assert [[pair["instance_id"] for pair in group] for group in groups] == [["a"] * 4, ["b"] * 4]
+    assert all({pair["label"] for pair in group} == {0, 1} for group in groups)
+    items[0]["query"] = "different"
+    with pytest.raises(ValueError, match="inconsistent issue text"):
+        listwise_groups(items)
+
+
+def test_listwise_epoch_uses_issue_units_and_counts_model_inputs(model, tmp_path):
+    positive, negative = pairs()
+    items = []
+    for issue, positives in (("train-1", 1), ("train-2", 2), ("train-3", 1)):
+        items.extend({**positive, "file_summary": f"{issue} positive {i}", "instance_id": issue}
+                     for i in range(positives))
+        items.extend({**negative, "file_summary": f"{issue} negative {i}", "instance_id": issue}
+                     for i in range(3 * positives))
+    config = TrainConfig(objective="listwise", epochs=1, batch_size=1, accumulation_steps=2,
+                         listwise_file_batch_size=2)
+    report = train(model, items, config, output_dir=tmp_path / "listwise", evaluate=metrics)
+    assert report["example_unit"] == "issue_list"
+    assert report["examples_per_epoch"] == 3
+    assert report["optimizer_updates_per_epoch"] == 2
+    assert report["optimizer_updates"] == 2
+    assert report["issue_list_presentations"] == 3
+    assert report["issue_file_inputs_processed"] == len(items) == 16
+    assert report["minimum_list_size"] == 4
+    assert report["maximum_list_size"] == 8
+    assert report["activation_checkpointed_inputs"] == 16
+    assert report["encoder_forward_input_computations"] == 32
+    assert [row["examples_in_update"] for row in report["history"]] == [2, 1]
+    assert all(row["grad_norm"] > 0 for row in report["history"])
+    assert report["train_config"]["listwise_temperature"] == 1.0
 
 
 def test_query_aware_retains_late_signature_and_query_tail(model, tmp_path):
