@@ -1,0 +1,22 @@
+{
+  "definition": {
+    "ambiguous": "max incorrect BM25 score > max retrieved-gold BM25 score",
+    "candidate_set": "fixed BM25 top-30",
+    "inclusion": "at least one retrieved gold and one retrieved incorrect file",
+    "tie_policy": "equal maxima are non-ambiguous"
+  },
+  "excluded_issues": 260,
+  "exclusion_counts": {
+    "bm25_failed": 22,
+    "no_retrieved_gold": 238
+  },
+  "included_issues": 2034,
+  "source_bm25_predictions": "/workspace/cs7643-project/results/bm25/test_predictions.jsonl",
+  "source_sha256": "1b5ffb2101054b8b2075c76f9602c2495d2d70b9a4cb2535ce414bd33b6b9b7a",
+  "split": "test",
+  "subgroup_counts": {
+    "ambiguous": 1071,
+    "non_ambiguous": 963
+  },
+  "total_issues": 2294
+}
