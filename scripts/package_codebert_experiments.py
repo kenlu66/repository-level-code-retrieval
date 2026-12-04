@@ -17,6 +17,7 @@ def package_source(output):
     files.extend(ROOT / name for name in (
         "README.md", "COLAB_POOL_UNIFORM.md", "DYNAMIC_POOL_UNIFORM.md",
         "colab_pool_uniform.ipynb", "colab_dynamic_pool_uniform.ipynb",
+        "TEST_EVALUATION.md", "colab_test_evaluation.ipynb",
         "requirements-codebert-neural.txt", "requirements-codebert-smoke.txt", "pyproject.toml", "uv.lock",
     ))
     files = sorted(set(files))

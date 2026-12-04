@@ -1,0 +1,5 @@
+hypothesis,method,reference,metric,delta,delta_percentage_points
+H1,hard,random,recall_at_5,8.898415910407742e-05,0.008898415910407742
+H1,hard,random,reciprocal_rank,0.0063103935110956355,
+H2,mixed,hard,recall_at_5,0.0029718966398811775,0.29718966398811775
+H2,mixed,hard,all_gold_at_5,0.00043630017452012115,0.043630017452012115

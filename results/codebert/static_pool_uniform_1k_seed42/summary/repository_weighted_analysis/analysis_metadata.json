@@ -1,0 +1,121 @@
+{
+  "split": "test",
+  "evaluated_issues": 2292,
+  "formula": "contribution_pp = (repository_issues / total_issues) * repository_delta_pp",
+  "ordering": "Descending number of evaluated issues",
+  "overall_h1_delta_pp": 0.008898415910407742,
+  "overall_h2_delta_pp": 0.29718966398811775,
+  "source_csv_sha256": "f163824719650a24f4c5b169a10cc138c2e63173c71f5dc6a39157780f1fb66d",
+  "source_results_sha256": "58f2b43a39c125239dade57a240cf481885785654606e49376a8e71f90dcb751",
+  "interpretation": "Descriptive contributions to the issue-macro aggregate. These bars do not establish repository-level significance.",
+  "repositories": [
+    {
+      "repo": "django/django",
+      "evaluated_issues": 849,
+      "issue_share": 0.3704188481675393,
+      "h1_raw_delta_pp": 0.9345377691355683,
+      "h1_contribution_pp": 0.34617040401225896,
+      "h2_raw_delta_pp": -0.370884513994052,
+      "h2_contribution_pp": -0.13738261447685435
+    },
+    {
+      "repo": "sympy/sympy",
+      "evaluated_issues": 385,
+      "issue_share": 0.16797556719022688,
+      "h1_raw_delta_pp": 0.12400993455233822,
+      "h1_contribution_pp": 0.020830639093651928,
+      "h2_raw_delta_pp": -1.0746480410345982,
+      "h2_contribution_pp": -0.18051461422265286
+    },
+    {
+      "repo": "scikit-learn/scikit-learn",
+      "evaluated_issues": 229,
+      "issue_share": 0.09991273996509599,
+      "h1_raw_delta_pp": -0.679281901989337,
+      "h1_contribution_pp": -0.06786891603645645,
+      "h2_raw_delta_pp": -0.2632217370208578,
+      "h2_contribution_pp": -0.026299204964125848
+    },
+    {
+      "repo": "sphinx-doc/sphinx",
+      "evaluated_issues": 187,
+      "issue_share": 0.08158813263525305,
+      "h1_raw_delta_pp": 0.38918597742126915,
+      "h1_contribution_pp": 0.031752957145627106,
+      "h2_raw_delta_pp": 3.01459977930566,
+      "h2_contribution_pp": 0.24595556663619478
+    },
+    {
+      "repo": "matplotlib/matplotlib",
+      "evaluated_issues": 184,
+      "issue_share": 0.08027923211169284,
+      "h1_raw_delta_pp": 0.5902777777777701,
+      "h1_contribution_pp": 0.047387046732595854,
+      "h2_raw_delta_pp": -1.0431763285024043,
+      "h2_contribution_pp": -0.08374539460926805
+    },
+    {
+      "repo": "pytest-dev/pytest",
+      "evaluated_issues": 119,
+      "issue_share": 0.051919720767888304,
+      "h1_raw_delta_pp": 1.5546218487394903,
+      "h1_contribution_pp": 0.08071553228621263,
+      "h2_raw_delta_pp": -0.5322128851540708,
+      "h2_contribution_pp": -0.027632344386271563
+    },
+    {
+      "repo": "pydata/xarray",
+      "evaluated_issues": 110,
+      "issue_share": 0.04799301919720768,
+      "h1_raw_delta_pp": 0.667231319405226,
+      "h1_contribution_pp": 0.03202244552119322,
+      "h2_raw_delta_pp": 2.005928853754946,
+      "h2_contribution_pp": 0.09627058198649391
+    },
+    {
+      "repo": "astropy/astropy",
+      "evaluated_issues": 95,
+      "issue_share": 0.04144851657940663,
+      "h1_raw_delta_pp": 3.50877192982455,
+      "h1_contribution_pp": 0.14543339150668946,
+      "h2_raw_delta_pp": -3.884711779448613,
+      "h2_contribution_pp": -0.16101554059669207
+    },
+    {
+      "repo": "pylint-dev/pylint",
+      "evaluated_issues": 57,
+      "issue_share": 0.024869109947643978,
+      "h1_raw_delta_pp": -4.385964912280704,
+      "h1_contribution_pp": -0.10907504363001749,
+      "h2_raw_delta_pp": 10.321637426900592,
+      "h2_contribution_pp": 0.2566899360093079
+    },
+    {
+      "repo": "psf/requests",
+      "evaluated_issues": 44,
+      "issue_share": 0.019197207678883072,
+      "h1_raw_delta_pp": -13.484848484848488,
+      "h1_contribution_pp": -0.25887143688190817,
+      "h2_raw_delta_pp": 7.727272727272738,
+      "h2_contribution_pp": 0.14834205933682396
+    },
+    {
+      "repo": "mwaskom/seaborn",
+      "evaluated_issues": 22,
+      "issue_share": 0.009598603839441536,
+      "h1_raw_delta_pp": -19.84848484848486,
+      "h1_contribution_pp": -0.1905177428737639,
+      "h2_raw_delta_pp": 10.151515151515156,
+      "h2_contribution_pp": 0.0974403723094823
+    },
+    {
+      "repo": "pallets/flask",
+      "evaluated_issues": 11,
+      "issue_share": 0.004799301919720768,
+      "h1_raw_delta_pp": -14.393939393939403,
+      "h1_contribution_pp": -0.06908086096567777,
+      "h2_raw_delta_pp": 14.393939393939403,
+      "h2_contribution_pp": 0.06908086096567777
+    }
+  ]
+}

@@ -26,3 +26,5 @@ Use `scripts/package_codebert_experiments.py` to create a portable source releas
 ## Results
 
 Committed historical metrics are under `results/`. New notebooks render actual completed runs from the configured results directory. Matched comparisons verify training and Dev data identities, keep distinct protocols/seeds separate, and retain each run's hardware/software metadata. Checkpoints are selected by Dev Recall@5 and then MRR. Test data is reserved for final evaluation.
+
+The fixed Random/static-Hard/static-Mixed Test workflow is documented in [TEST_EVALUATION.md](TEST_EVALUATION.md) and implemented in [colab_test_evaluation.ipynb](colab_test_evaluation.ipynb). It freezes model identities, reuses prepared Test candidates, and exports matched BM25/neural results, H1/H2 differences, coverage, and figures without retraining.

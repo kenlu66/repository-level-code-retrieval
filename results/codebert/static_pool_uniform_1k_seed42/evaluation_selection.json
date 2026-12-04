@@ -1,0 +1,5 @@
+{
+  "random": "evaluations/random",
+  "hard": "evaluations/hard",
+  "mixed": "evaluations/mixed"
+}

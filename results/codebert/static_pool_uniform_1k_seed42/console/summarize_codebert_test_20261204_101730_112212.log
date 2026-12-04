@@ -1,0 +1,26 @@
+{
+  "output_dir": "/content/drive/MyDrive/cs7643/codebert/test_evaluation/static_pool_uniform_1k_seed42/summary",
+  "evaluated_instances": 2292,
+  "hypotheses": {
+    "H1": {
+      "method": "hard",
+      "reference": "random",
+      "deltas": {
+        "recall_at_5": 8.898415910407742e-05,
+        "reciprocal_rank": 0.0063103935110956355
+      },
+      "direction": "both_positive",
+      "statistical_significance": "not_assessed"
+    },
+    "H2": {
+      "method": "mixed",
+      "reference": "hard",
+      "deltas": {
+        "recall_at_5": 0.0029718966398811775,
+        "all_gold_at_5": 0.00043630017452012115
+      },
+      "direction": "both_positive",
+      "statistical_significance": "not_assessed"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "instances_sha256": "7e9b046842796ca20f6815153bd727ac668af8fe1893fdff3c032ae38d7b9841",
+  "total_instances": 2294,
+  "evaluated_instances": 2292,
+  "excluded_no_eligible_gold": 2,
+  "candidate_pairs": 68754,
+  "summary_fallback_count": 7,
+  "ordered_ids_sha256": "32e0c1d637aa073d4fea0ce85167f45f26932cbd29dbf582da434b3b4fe46262",
+  "candidate_gold_sha256": "688d5e5c89a0376268f261c04b28815677ac6eaa8b402635b77edd055467c1b9",
+  "summary_policy": "ast-v1",
+  "source_available": 2294,
+  "source_preparation_failed": 0,
+  "manifest_sha256": "565ef2853cf84a2095268262ab902336b1048ea4189a2b24ea53066838642d81"
+}

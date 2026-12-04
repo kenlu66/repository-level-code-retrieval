@@ -86,11 +86,15 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
     return results, manifest
 
 
-def evaluate_instances(model, instances, *, batch_size=4, neural_weight=1.0) -> tuple[dict, list[dict]]:
+def evaluate_instances(model, instances, *, batch_size=4, neural_weight=1.0,
+                       progress_callback=None) -> tuple[dict, list[dict]]:
     scorer = NeuralScorer(model, batch_size=batch_size)
     name = "CodeBERT_finetuned" if neural_weight == 1 else "BM25_CodeBERT_RRF"
-    records = [rerank_record(item, scorer, scorer_name=name, neural_weight=neural_weight)
-               for item in instances]
+    records = []
+    for completed, item in enumerate(instances, start=1):
+        records.append(rerank_record(item, scorer, scorer_name=name, neural_weight=neural_weight))
+        if progress_callback is not None:
+            progress_callback(completed, len(instances))
     evaluated = [FileLocalizationMetrics(**r["metrics"]) for r in records if r["metrics"] is not None]
     baseline = [FileLocalizationMetrics(**r["baseline_metrics"]) for r in records if r["metrics"] is not None]
     if not evaluated:
