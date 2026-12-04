@@ -7,7 +7,6 @@ from pathlib import Path
 from experiments.bm25.bm25 import RankedFile
 from utility.evaluation import macro_average, FileLocalizationMetrics
 
-from .model import NeuralScorer
 from .run import PreparedInstance, rerank_record
 from .summary import FileSummary
 
@@ -70,7 +69,10 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
         retrieved = [r.path for r in result.bm25_ranking]
         if result.instance_id in ids or len(paths) != len(set(paths)):
             raise ValueError("Duplicate instance ID or candidate path")
-        if not set(result.gold_files) <= set(paths):
+        # Full-corpus preparation summarizes every eligible gold file. Compact
+        # evaluation inputs set candidate_count and only summarize the fixed
+        # top-30; gold outside that set must remain in the recall denominator.
+        if result.candidate_count is None and not set(result.gold_files) <= set(paths):
             raise ValueError("Gold files must be eligible snapshot files")
         count = len(paths) if result.candidate_count is None else result.candidate_count
         invalid_size = (len(retrieved) != min(count, 30) if result.candidate_count is not None
@@ -87,6 +89,10 @@ def load_prepared(path: Path, *, expected_split: str | None = None) -> tuple[lis
 
 
 def evaluate_instances(model, instances, *, batch_size=4, neural_weight=1.0) -> tuple[dict, list[dict]]:
+    # Keep manifest/prepared-data utilities usable without importing the heavy
+    # Transformers stack. Model dependencies are only required for inference.
+    from .model import NeuralScorer
+
     scorer = NeuralScorer(model, batch_size=batch_size)
     name = "CodeBERT_finetuned" if neural_weight == 1 else "BM25_CodeBERT_RRF"
     records = [rerank_record(item, scorer, scorer_name=name, neural_weight=neural_weight)

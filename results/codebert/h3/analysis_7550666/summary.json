@@ -1,0 +1,76 @@
+{
+  "contrast": {
+    "alternative": "ambiguous > non_ambiguous",
+    "ci_95": [
+      -0.0006626633460959933,
+      0.05406845302877235
+    ],
+    "estimate": 0.026902685281085643,
+    "one_sided_permutation_p": 0.028999420011599768,
+    "supports_h3_at_alpha_0_05": true
+  },
+  "estimand": "mean(Hard Recall@5 - Random Recall@5 | ambiguous) - mean(Hard Recall@5 - Random Recall@5 | non_ambiguous)",
+  "groups": {
+    "ambiguous": {
+      "count": 1071,
+      "hard_mean_recall_at_5": 0.7077005661089423,
+      "mean_delta_ci_95": [
+        -0.009094979163399753,
+        0.03249378528526117
+      ],
+      "mean_delta_recall_at_5": 0.011608278081785646,
+      "median_delta_recall_at_5": 0.0,
+      "outcome_counts": {
+        "hard_better": 108,
+        "random_better": 105,
+        "tie": 858
+      },
+      "outcome_rates": {
+        "hard_better": 0.10084033613445378,
+        "random_better": 0.09803921568627451,
+        "tie": 0.8011204481792717
+      },
+      "random_mean_recall_at_5": 0.6960922880271567,
+      "sample_sd_delta": 0.3494175262011421
+    },
+    "non_ambiguous": {
+      "count": 963,
+      "hard_mean_recall_at_5": 0.8251355507746382,
+      "mean_delta_ci_95": [
+        -0.032970327869654426,
+        0.0022710068167737206
+      ],
+      "mean_delta_recall_at_5": -0.015294407199299998,
+      "median_delta_recall_at_5": 0.0,
+      "outcome_counts": {
+        "hard_better": 62,
+        "random_better": 87,
+        "tie": 814
+      },
+      "outcome_rates": {
+        "hard_better": 0.06438213914849429,
+        "random_better": 0.09034267912772585,
+        "tie": 0.8452751817237798
+      },
+      "random_mean_recall_at_5": 0.840429957973938,
+      "sample_sd_delta": 0.2809553399640968
+    }
+  },
+  "inference": {
+    "bootstrap": "stratified percentile bootstrap over issues within subgroup",
+    "bootstrap_resamples": 20000,
+    "permutation": "Monte Carlo label permutation preserving subgroup sizes",
+    "permutations": 50000,
+    "scope": "test-issue uncertainty conditional on the two trained checkpoints",
+    "seed": 42
+  },
+  "provenance": {
+    "groups": "/workspace/cs7643-project/results/codebert/h3_test_groups/issue_groups.jsonl",
+    "groups_sha256": "758752aebd446abfb511df728dc87e1eac942a14c45c8196ce4a1b959a2d9a7c",
+    "hard_predictions": "/workspace/cs7643-project/results/codebert/h3/pace_7550666/hard_7550666_0/predictions.jsonl",
+    "hard_predictions_sha256": "33a1413a1e02dcbb4c9b1dcaceb031a4934f49feac9f3521a9c7bddba5bc8674",
+    "random_predictions": "/workspace/cs7643-project/results/codebert/h3/pace_7550666/random_7550666_1/predictions.jsonl",
+    "random_predictions_sha256": "4892da0626c1adcffc4af5d33ebca31c02fd14a5f684a559c4d8d33ad28765bb"
+  },
+  "total_issues": 2034
+}
