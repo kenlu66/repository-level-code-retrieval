@@ -1,3 +1,4 @@
+import re
 import subprocess
 from pathlib import Path
 
@@ -90,5 +91,5 @@ def test_list_and_read_files_from_bare_repository(
 def test_list_files_reports_missing_repository(tmp_path: Path) -> None:
     """Repository lookup failures should identify the missing path."""
     missing = tmp_path / "missing.git"
-    with pytest.raises(FileNotFoundError, match=str(missing)):
+    with pytest.raises(FileNotFoundError, match=re.escape(str(missing))):
         list_files(missing, "a" * 40)
